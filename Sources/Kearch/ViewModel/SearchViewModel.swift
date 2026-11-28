@@ -44,7 +44,15 @@ final class SearchViewModel: ObservableObject {
 
     func submit() {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !isBusy else { return }
+        guard !trimmed.isEmpty else { return }
+
+        // 若正在输出 → 打断:取消在途请求,保留已输出的部分作为上一轮回答;
+        // 若上一轮 assistant 还没有任何内容(空占位),移除它。
+        task?.cancel()
+        task = nil
+        if let last = turns.last, last.role == .assistant, last.text.isEmpty {
+            turns.removeLast()
+        }
 
         query = "" // 清空输入框,方便继续追问
         turns.append(ChatTurn(role: .user, text: trimmed))
@@ -56,7 +64,6 @@ final class SearchViewModel: ObservableObject {
             phase = .loading
         }
 
-        task?.cancel()
         task = Task { [weak self] in
             await self?.run(assistantID: assistantID)
         }
